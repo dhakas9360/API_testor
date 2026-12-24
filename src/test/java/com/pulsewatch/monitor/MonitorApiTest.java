@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -127,6 +128,14 @@ class MonitorApiTest {
         mvc.perform(get("/api/v1/monitors/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Monitor 999999 not found"));
+    }
+
+    @Test
+    void servesTheDashboard() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("index.html"));
+        mvc.perform(get("/dashboard.js")).andExpect(status().isOk());
+        mvc.perform(get("/curl.js")).andExpect(status().isOk());
+        mvc.perform(get("/dashboard.css")).andExpect(status().isOk());
     }
 
     private ResultActions register(String json) throws Exception {

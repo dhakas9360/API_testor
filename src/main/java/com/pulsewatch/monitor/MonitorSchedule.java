@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +33,7 @@ public class MonitorSchedule {
             Instant next = nextCheck(monitor.getNextCheckAt(), monitor.getIntervalSeconds(), now);
             if (repository.claim(monitor.getId(), monitor.getNextCheckAt(), next) == 1) {
                 claimed.add(new MonitorTarget(monitor.getId(), monitor.getUrl(), monitor.getMethod(),
-                        monitor.getExpectedStatus(), monitor.getTimeoutMs()));
+                        monitor.getExpectedStatus(), monitor.getTimeoutMs(), Map.copyOf(monitor.getEncryptedHeaders())));
             }
         }
         return claimed;

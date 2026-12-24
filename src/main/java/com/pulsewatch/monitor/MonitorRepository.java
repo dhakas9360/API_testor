@@ -15,4 +15,8 @@ interface MonitorRepository extends JpaRepository<Monitor, Long> {
     @Modifying
     @Query("update Monitor m set m.nextCheckAt = :next where m.id = :id and m.nextCheckAt = :seen")
     int claim(Long id, Instant seen, Instant next);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Monitor m set m.nextCheckAt = :at where m.id = :id")
+    void scheduleAt(Long id, Instant at);
 }

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseWatch</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 9h3l2-6 3 10 2-4h4' fill='none' stroke='%231d7a55' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<header>
+  <h1>PulseWatch</h1>
+  <p id="summary" role="status">Loading…</p>
+</header>
+
+<p id="connection" class="notice" role="alert" hidden>Can't reach PulseWatch. Trying again every few seconds.</p>
+
+<main>
+  <section aria-labelledby="add-heading">
+    <h2 id="add-heading">Watch an API</h2>
+    <form id="register" novalidate>
+      <div class="import">
+        <label for="curl">Paste a cURL command to fill in the form</label>
+        <textarea id="curl" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="curl-result" placeholder="curl 'https://example.com/orders' --header 'TOKEN: ...'"></textarea>
+        <p id="curl-result" class="hint" role="status">In Postman, open the request, click the code icon (&lt;/&gt;), choose cURL and copy it.</p>
+      </div>
+      <div class="fields">
+        <label>Name
+          <input name="name" maxlength="100" autocomplete="off" placeholder="Orders API">
+          <span class="error" data-error="name"></span>
+        </label>
+        <label class="wide">URL
+          <input name="url" maxlength="2048" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/health">
+          <span class="error" data-error="url"></span>
+        </label>
+        <span class="submit">
+          <button type="submit">Start watching</button>
+          <button type="button" id="cancel-edit" class="quiet" hidden>Cancel</button>
+        </span>
+      </div>
+      <details id="headers">
+        <summary>Login headers</summary>
+        <p class="hint">Sent with every check, for example Authorization or TOKEN. Values are stored encrypted and never shown again.</p>
+        <div id="header-rows"></div>
+        <button type="button" id="add-header" class="quiet">Add header</button>
+        <span class="error" data-error="headers"></span>
+      </details>
+      <details id="options">
+        <summary>More options</summary>
+        <div class="fields">
+          <label>Method
+            <select name="method"><option>GET</option><option>HEAD</option></select>
+          </label>
+          <label>Expected status
+            <input name="expectedStatus" type="number" value="200">
+            <span class="error" data-error="expectedStatus"></span>
+          </label>
+          <label>Check every (seconds)
+            <input name="intervalSeconds" type="number" value="60">
+            <span class="error" data-error="intervalSeconds"></span>
+          </label>
+          <label>Timeout (ms)
+            <input name="timeoutMs" type="number" value="5000">
+            <span class="error" data-error="timeoutMs"></span>
+          </label>
+        </div>
+      </details>
+      <p class="error" id="form-error" role="alert"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="monitors-heading">
+    <h2 id="monitors-heading">APIs</h2>
+    <p id="action-error" class="notice" role="alert" hidden></p>
+    <p id="no-monitors" class="empty" hidden>Nothing is being watched yet. Add your first API above; it is checked straight away.</p>
+    <ul id="monitors"></ul>
+  </section>
+
+  <section aria-labelledby="incidents-heading">
+    <h2 id="incidents-heading">Incidents</h2>
+    <p id="no-incidents" class="empty" hidden>No incidents. One opens when an API fails several checks in a row.</p>
+    <div class="scroll" id="incidents" hidden>
+      <table>
+        <thead><tr><th>State</th><th>API</th><th>Reason</th><th>Failing since</th><th>Duration</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<template id="monitor-template">
+  <li class="monitor">
+    <button type="button" class="row" aria-expanded="false">
+      <span class="state"></span>
+      <span class="who"><span class="name"></span><span class="url"></span><span class="problem"></span></span>
+      <span class="strip" aria-hidden="true"></span>
+      <span class="last"></span>
+    </button>
+    <div class="actions">
+      <button type="button" class="quiet edit">Edit</button>
+      <button type="button" class="quiet pause">Pause</button>
+      <button type="button" class="quiet delete">Delete</button>
+    </div>
+    <div class="scroll checks" hidden>
+      <table>
+        <thead><tr><th>Checked at</th><th>Result</th><th>Status</th><th>Response time</th><th>Error</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </li>
+</template>
+<template id="header-template">
+  <div class="header-row">
+    <input class="header-name" aria-label="Header name" placeholder="Authorization" maxlength="100" autocomplete="off" spellcheck="false">
+    <input class="header-value" aria-label="Header value" type="password" placeholder="Value" autocomplete="new-password">
+    <button type="button" class="quiet remove-header">Remove</button>
+  </div>
+</template>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog">
+    <h2 id="delete-title"></h2>
+    <p>Its check history and incidents are deleted too. This can't be undone.</p>
+    <button value="delete" class="danger">Delete</button>
+    <button value="keep" class="quiet" autofocus>Keep it</button>
+  </form>
+</dialog>
+<script src="curl.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>

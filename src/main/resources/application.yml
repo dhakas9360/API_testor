@@ -1,3 +1,7 @@
+server:
+  # There is no login, so only this computer may connect. Add one before setting SERVER_ADDRESS to anything else.
+  address: 127.0.0.1
+
 spring:
   application:
     name: pulsewatch
@@ -25,6 +29,7 @@ spring:
       mail.smtp.writetimeout: 10000
 
 pulsewatch:
+  encryption-key: ${ENCRYPTION_KEY:} # needed to save request headers; see the README
   engine:
     workers: 10
   incidents:

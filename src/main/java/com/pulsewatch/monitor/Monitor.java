@@ -1,17 +1,25 @@
 package com.pulsewatch.monitor;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -58,6 +66,13 @@ public class Monitor {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    @ElementCollection
+    @CollectionTable(name = "monitor_headers", joinColumns = @JoinColumn(name = "monitor_id"))
+    @MapKeyColumn(name = "name", length = 100)
+    @Column(name = "encrypted_value", nullable = false, length = 8000)
+    @BatchSize(size = 100)
+    private Map<String, String> encryptedHeaders = new HashMap<>();
+
     protected Monitor() {
         // for JPA
     }
@@ -82,6 +97,25 @@ public class Monitor {
     @PreUpdate
     void onUpdate() {
         updatedAt = now();
+    }
+
+    void edit(String name, String url, CheckMethod method, int expectedStatus, int intervalSeconds, int timeoutMs) {
+        this.name = name;
+        this.url = url;
+        this.method = method;
+        this.expectedStatus = expectedStatus;
+        this.intervalSeconds = intervalSeconds;
+        this.timeoutMs = timeoutMs;
+    }
+
+    void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    void setEncryptedHeaders(Map<String, String> headers) {
+        // Copied because the given map may ignore case, and "TOKEN" must go when it is renamed to "token".
+        encryptedHeaders.keySet().retainAll(Set.copyOf(headers.keySet()));
+        encryptedHeaders.putAll(headers);
     }
 
     /** Truncated to the precision of DATETIME(6), so responses match what is stored. */
@@ -119,6 +153,10 @@ public class Monitor {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    Map<String, String> getEncryptedHeaders() {
+        return encryptedHeaders;
     }
 
     public Instant getNextCheckAt() {

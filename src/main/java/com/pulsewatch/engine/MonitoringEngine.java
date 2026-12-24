@@ -1,6 +1,7 @@
 package com.pulsewatch.engine;
 
 import com.pulsewatch.monitor.MonitorSchedule;
+import com.pulsewatch.monitor.MonitorService;
 import com.pulsewatch.monitor.MonitorTarget;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ExecutorService;
@@ -21,15 +22,17 @@ class MonitoringEngine {
     private final MonitorSchedule schedule;
     private final HttpChecker checker;
     private final CheckHistory history;
+    private final MonitorService monitors;
     private final int workers;
     private final ExecutorService executor;
     private final AtomicInteger running = new AtomicInteger();
 
     MonitoringEngine(MonitorSchedule schedule, HttpChecker checker, CheckHistory history,
-                     EngineProperties properties) {
+                     MonitorService monitors, EngineProperties properties) {
         this.schedule = schedule;
         this.checker = checker;
         this.history = history;
+        this.monitors = monitors;
         this.workers = properties.workers();
         this.executor = Executors.newFixedThreadPool(workers);
     }
@@ -54,7 +57,9 @@ class MonitoringEngine {
             // Shutting down: record nothing, because the endpoint did not fail.
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            log.error("Could not complete the check of monitor {}", target.id(), e);
+            if (monitors.exists(target.id())) {
+                log.error("Could not complete the check of monitor {}", target.id(), e);
+            } // otherwise it was deleted during the check
         } finally {
             running.decrementAndGet();
         }

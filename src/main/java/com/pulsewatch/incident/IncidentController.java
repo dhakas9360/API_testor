@@ -17,9 +17,7 @@ class IncidentController {
     }
 
     @GetMapping("/api/v1/incidents")
-    List<IncidentResponse> list(
-            @RequestParam(defaultValue = "false") boolean openOnly,
-            @RequestParam(defaultValue = "50") @Min(1) @Max(500) int limit) {
+    List<IncidentResponse> list(@RequestParam(defaultValue = "false") boolean openOnly, @RequestParam(defaultValue = "50") @Min(1) @Max(500) int limit) {
         return service.list(openOnly, limit);
     }
 }

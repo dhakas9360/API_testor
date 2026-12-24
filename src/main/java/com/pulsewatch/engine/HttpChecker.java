@@ -1,5 +1,6 @@
 package com.pulsewatch.engine;
 
+import com.pulsewatch.common.SecretCipher;
 import com.pulsewatch.monitor.MonitorTarget;
 import java.net.ConnectException;
 import java.net.URI;
@@ -7,10 +8,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.channels.UnresolvedAddressException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -21,45 +24,74 @@ import org.springframework.stereotype.Component;
 @Component
 class HttpChecker {
 
-    // Redirects are not followed, so a monitor can expect a 301 or 302.
+    private static final int BODY_LIMIT = 8 * 1024;
+
+    // Redirects are not followed, so a monitor can expect a 301 or 302, and headers go to no other server.
     private final HttpClient client = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
+    private final SecretCipher cipher;
+
+    HttpChecker(SecretCipher cipher) {
+        this.cipher = cipher;
+    }
 
     CheckOutcome check(MonitorTarget target) throws InterruptedException {
         Instant checkedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Map<String, String> headers = new HashMap<>();
+        try {
+            target.encryptedHeaders().forEach((name, value) -> headers.put(name, cipher.decrypt(value)));
+        } catch (IllegalStateException e) {
+            return new CheckOutcome(checkedAt, null, 0, "The saved headers can't be read, so enter them again");
+        }
+
         long start = System.nanoTime();
         Integer status = null;
         String error;
         try {
-            status = send(target);
-            error = status == target.expectedStatus()
-                    ? null
-                    : "Expected status " + target.expectedStatus() + " but got " + status;
+            HttpResponse<byte[]> response = send(target, headers);
+            status = response.statusCode();
+            error = status == target.expectedStatus() ? null : describe(response, target.expectedStatus(), headers);
         } catch (TimeoutException e) {
             error = "No complete response within " + target.timeoutMs() + " ms";
         } catch (ExecutionException e) {
             error = describe(e.getCause());
         } catch (IllegalArgumentException e) {
-            error = "Invalid request: " + e.getMessage();
+            error = "The URL or a header is not valid"; // the exception's own text may contain a header value
         }
         long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         return new CheckOutcome(checkedAt, status, latencyMs, error);
     }
 
     /** The timeout covers the whole exchange, including a body that arrives slowly. */
-    private int send(MonitorTarget target) throws InterruptedException, ExecutionException, TimeoutException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(target.url()))
+    private HttpResponse<byte[]> send(MonitorTarget target, Map<String, String> headers)
+            throws InterruptedException, ExecutionException, TimeoutException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(target.url()))
                 .method(target.method().name(), BodyPublishers.noBody())
-                .header("User-Agent", "PulseWatch")
-                .build();
-        CompletableFuture<HttpResponse<Void>> response = client.sendAsync(request, BodyHandlers.discarding());
+                .setHeader("User-Agent", "PulseWatch");
+        headers.forEach(request::setHeader);
+        CompletableFuture<HttpResponse<byte[]>> response =
+                client.sendAsync(request.build(), info -> new LimitedBody(isEventStream(info) ? 0 : BODY_LIMIT));
         try {
-            return response.get(target.timeoutMs(), TimeUnit.MILLISECONDS).statusCode();
+            return response.get(target.timeoutMs(), TimeUnit.MILLISECONDS);
         } finally {
             response.cancel(true); // does nothing once the exchange has finished
         }
+    }
+
+    /** A live event stream stays open on purpose, so waiting for its end would always time out. */
+    private static boolean isEventStream(HttpResponse.ResponseInfo info) {
+        return info.headers().firstValue("Content-Type")
+                .filter(type -> type.strip().toLowerCase(Locale.ROOT).startsWith("text/event-stream"))
+                .isPresent();
+    }
+
+    private static String describe(HttpResponse<byte[]> response, int expected, Map<String, String> headers) {
+        String error = "Expected status " + expected + " but got " + response.statusCode();
+        // Only error responses are quoted: a successful one may contain real data, which must not be stored.
+        String message = response.statusCode() < 400 ? null : ErrorMessage.find(response.body(), headers.values());
+        return message == null ? error : error + ": " + message;
     }
 
     private static String describe(Throwable cause) {

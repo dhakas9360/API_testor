@@ -3,3 +3,5 @@ target/
 *.iml
 .env
 *.log
+# Contains a JDK path specific to one machine
+.claude/launch.json

@@ -1,5 +1,6 @@
 package com.pulsewatch.common;
 
+import com.pulsewatch.monitor.InvalidMonitorException;
 import com.pulsewatch.monitor.MonitorNotFoundException;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,6 +22,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(MonitorNotFoundException.class)
     ProblemDetail handleNotFound(MonitorNotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidMonitorException.class)
+    ProblemDetail handleInvalidMonitor(InvalidMonitorException e) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
+        body.setProperty("errors", Map.of(e.getField(), e.getMessage()));
+        return body;
     }
 
     @Override

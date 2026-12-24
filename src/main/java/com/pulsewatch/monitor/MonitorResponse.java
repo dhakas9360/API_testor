@@ -1,7 +1,9 @@
 package com.pulsewatch.monitor;
 
 import java.time.Instant;
+import java.util.List;
 
+/** @param headerNames names only; the values are secret and never leave the server through the API */
 public record MonitorResponse(
         Long id,
         String name,
@@ -10,6 +12,7 @@ public record MonitorResponse(
         int expectedStatus,
         int intervalSeconds,
         int timeoutMs,
+        List<String> headerNames,
         boolean enabled,
         Instant createdAt,
         Instant updatedAt) {
@@ -23,6 +26,7 @@ public record MonitorResponse(
                 monitor.getExpectedStatus(),
                 monitor.getIntervalSeconds(),
                 monitor.getTimeoutMs(),
+                monitor.getEncryptedHeaders().keySet().stream().sorted().toList(),
                 monitor.isEnabled(),
                 monitor.getCreatedAt(),
                 monitor.getUpdatedAt());
