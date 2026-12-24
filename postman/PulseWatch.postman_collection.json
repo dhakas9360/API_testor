@@ -1,0 +1,76 @@
+{
+  "info": {
+    "name": "PulseWatch",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "monitorId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Register a monitor",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('201 Created', () => pm.response.to.have.status(201));",
+        "const body = pm.response.json();",
+        "pm.test('defaults applied', () => {",
+        "  pm.expect(body.method).to.eql('GET');",
+        "  pm.expect(body.intervalSeconds).to.eql(60);",
+        "  pm.expect(body.enabled).to.eql(true);",
+        "});",
+        "pm.collectionVariables.set('monitorId', body.id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/monitors",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Example API\",\n  \"url\": \"https://example.com/health\"\n}" }
+      }
+    },
+    {
+      "name": "Get the monitor",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 OK', () => pm.response.to.have.status(200));",
+        "pm.test('same monitor', () => pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('monitorId'))));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/monitors/{{monitorId}}" }
+    },
+    {
+      "name": "List monitors",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 OK', () => pm.response.to.have.status(200));",
+        "pm.test('not empty', () => pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty);"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/monitors" }
+    },
+    {
+      "name": "List the monitor's checks",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 OK', () => pm.response.to.have.status(200));",
+        "pm.test('is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/monitors/{{monitorId}}/checks" }
+    },
+    {
+      "name": "List open incidents",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 OK', () => pm.response.to.have.status(200));",
+        "pm.test('is a list', () => pm.expect(pm.response.json()).to.be.an('array'));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/incidents?openOnly=true" }
+    },
+    {
+      "name": "Reject an invalid URL",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+        "pm.test('names the bad field', () => pm.expect(pm.response.json().errors).to.have.property('url'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/monitors",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Bad\",\n  \"url\": \"ftp://example.com\"\n}" }
+      }
+    }
+  ]
+}
