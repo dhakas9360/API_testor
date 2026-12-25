@@ -102,7 +102,7 @@ class MonitorScheduleTest {
     }
 
     private Monitor save() {
-        return repository.save(new Monitor("API", "https://example.com", CheckMethod.GET, 200, 60, 5000));
+        return repository.save(new Monitor(TestDatabase.operatorId(jdbc), "API", "https://example.com", CheckMethod.GET, 200, 60, 5000));
     }
 
     private Instant nextCheck(Monitor monitor) {

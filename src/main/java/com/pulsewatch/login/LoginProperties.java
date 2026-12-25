@@ -3,11 +3,15 @@ package com.pulsewatch.login;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** @param password empty turns the login off, which is only allowed when no other computer can connect */
+/**
+ * @param password empty turns the login off, which is only allowed when no other computer can connect
+ * @param signUp   lets anyone who can reach the server create an account
+ */
 @ConfigurationProperties("pulsewatch.login")
-record LoginProperties(@DefaultValue("admin") String username, @DefaultValue("") String password) {
+record LoginProperties(
+        @DefaultValue("admin") String username, @DefaultValue("") String password, @DefaultValue("false") boolean signUp) {
 
-    private static final int MIN_LENGTH = 12;
+    static final int MIN_LENGTH = 12;
 
     // Not a @Size constraint, because Spring Boot would print the rejected password in the log.
     LoginProperties {

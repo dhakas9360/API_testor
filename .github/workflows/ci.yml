@@ -18,7 +18,7 @@ jobs:
           cache: maven
       - run: mvn -B -ntp test
 
-  # Starts the real container against a real database, logs in and registers an API.
+  # Upgrades a real database that is already in use, then uses the real container as the operator and as a customer.
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -42,11 +42,22 @@ jobs:
         run: |
           docker run -d --name database --network host ${{ matrix.options }} ${{ matrix.database }}
           timeout 120 bash -c 'until (echo > /dev/tcp/127.0.0.1/${{ matrix.port }}) 2> /dev/null; do sleep 1; done'
+      - name: Create a database as it was before accounts existed
+        run: |
+          # The application stops after the migrations, because it needs the newer tables.
+          docker run --rm --network host -e SPRING_FLYWAY_TARGET=5 -e LOGIN_PASSWORD=ci-only-password \
+            -e DB_URL='jdbc:mysql://127.0.0.1:${{ matrix.port }}/pulsewatch?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&sslMode=DISABLED' \
+            -e DB_USERNAME=root -e DB_PASSWORD='${{ matrix.password }}' pulsewatch > old.log 2>&1 && exit 1
+          grep "now at version v5" old.log
+          MYSQL_PWD='${{ matrix.password }}' mysql -h 127.0.0.1 -P ${{ matrix.port }} -u root pulsewatch -e "
+            INSERT INTO monitors (name, url, http_method, expected_status, interval_seconds, timeout_ms, enabled, created_at, updated_at)
+            VALUES ('Old API', 'https://example.com', 'GET', 200, 60, 5000, TRUE, NOW(6), NOW(6))"
       - name: Start PulseWatch
         run: |
           docker run -d --name pulsewatch --network host --memory 512m \
             -e DB_URL='jdbc:mysql://127.0.0.1:${{ matrix.port }}/pulsewatch?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&sslMode=DISABLED' \
             -e DB_USERNAME=root -e DB_PASSWORD='${{ matrix.password }}' -e LOGIN_PASSWORD=ci-only-password \
+            -e SIGN_UP=true \
             -e ENCRYPTION_KEY="$(openssl rand -base64 32)" pulsewatch
           curl -sf --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8080/login
       - name: Log in, register an API, wait for its first check and delete it
@@ -69,6 +80,28 @@ jobs:
           done
           jq -e 'length > 0' checks.json
           curl -sf -b jar -X DELETE -H "X-XSRF-TOKEN: $token" "$api/$id"
-          test "$(curl -sf -b jar $api)" = '[]'
+          test "$(curl -sf -b jar $api | jq -r '.[].name')" = "Old API"
+      - name: Sign up, and add APIs until the Free plan is full
+        run: |
+          set -euo pipefail
+          site=http://localhost:8080
+          for page in "signup email" "login username"; do
+            read -r path field <<< "$page"
+            csrf=$(curl -sf -b jar2 -c jar2 $site/$path | grep -oP 'name="_csrf"[^>]*value="\K[^"]+')
+            curl -sf -b jar2 -c jar2 -o /dev/null $site/$path --data-urlencode $field=customer@example.com \
+              --data-urlencode password=ci-only-password --data-urlencode "_csrf=$csrf"
+          done
+          test "$(curl -sf -b jar2 -c jar2 $site/api/v1/monitors)" = '[]'
+          token=$(awk '$6 == "XSRF-TOKEN" {print $7}' jar2)
+          # Sent together, so this also shows that the database makes them wait for each other.
+          for i in $(seq 8); do
+            curl -s -o /dev/null -w '%{http_code}\n' -b jar2 -H "X-XSRF-TOKEN: $token" -H 'Content-Type: application/json' \
+              -d '{"name":"Example","url":"https://example.com"}' $site/api/v1/monitors >> "status-$i" &
+          done
+          wait
+          cat status-* | sort | uniq -c
+          test "$(cat status-* | grep -c 201)" = 3
+          test "$(cat status-* | grep -c 403)" = 5
+          curl -sf -b jar2 $site/api/v1/plan | tee /dev/stderr | jq -e '.name == "Free" and .monitors == 3'
       - if: always()
         run: docker logs pulsewatch

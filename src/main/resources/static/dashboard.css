@@ -128,6 +128,11 @@ textarea::placeholder { color: var(--muted); opacity: .75; }
 .problem { display: block; color: var(--down); font-size: 13px; overflow-wrap: anywhere; }
 .problem:empty { display: none; }
 .hint { margin: 6px 0 10px; color: var(--muted); font-size: 13px; }
+.plan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 10px; }
+.plan .hint { margin: 0; }
+#payment-problem { margin: 0 0 10px; }
+#payment-status:empty { display: none; }
+#payment-status.bad { color: var(--down); }
 .header-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .header-row input { flex: 1 1 160px; margin: 0; min-width: 0; font-family: var(--mono); font-size: 14px; }
 .header-row .header-value { flex-grow: 2; }
@@ -152,3 +157,8 @@ dialog .quiet { height: 38px; margin-left: 6px; }
   .actions { padding: 0 18px 14px; }
   .header-row { flex-wrap: wrap; }
 }
+
+.account { max-width: 420px; }
+.account form { display: grid; gap: 14px; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.account main > .notice, .account main > [role=status] { margin: 0 0 14px; }
+.account a { color: var(--up); }

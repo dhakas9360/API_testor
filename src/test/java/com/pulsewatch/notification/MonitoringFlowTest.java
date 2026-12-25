@@ -148,6 +148,19 @@ class MonitoringFlowTest {
     }
 
     @Test
+    void aCustomersOutageIsNotEmailedToTheOperator() throws Exception {
+        jdbc.update("INSERT INTO accounts (email, password_hash, created_at) VALUES ('asha@example.com', 'x', '2026-01-01')");
+        jdbc.update("UPDATE monitors SET owner_id = (SELECT id FROM accounts WHERE email = 'asha@example.com')");
+
+        for (int status : new int[] {500, 500, 500, 200}) {
+            checkWithStatus(status);
+        }
+
+        assertThat(count("incidents")).isEqualTo(1);
+        assertThat(count("notifications")).isZero();
+    }
+
+    @Test
     void checkHistoryIsNewestFirstAndLimited() throws Exception {
         checkWithStatus(200);
         checkWithStatus(500);

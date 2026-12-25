@@ -2,20 +2,10 @@ package com.pulsewatch.login;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.pulsewatch.Browser;
 import com.pulsewatch.TestDatabase;
-import java.io.IOException;
-import java.net.CookieManager;
-import java.net.HttpCookie;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
-import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,18 +15,16 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** Goes through the real login page over HTTP, the way a browser does. */
+/** The operator's login, with sign-up left off as it is by default. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
     "pulsewatch.scheduling.enabled=false", "pulsewatch.login.password=" + LoginTest.PASSWORD})
 @ActiveProfiles("h2")
 class LoginTest {
 
     static final String PASSWORD = "only-for-this-test";
-    private static final Pattern CSRF_FIELD = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"");
     private static final String NEW_MONITOR = "{\"name\": \"A\", \"url\": \"https://example.com\"}";
 
-    private final CookieManager cookies = new CookieManager();
-    private final HttpClient browser = HttpClient.newBuilder().cookieHandler(cookies).build();
+    private Browser browser;
 
     @LocalServerPort
     private int port;
@@ -45,71 +33,64 @@ class LoginTest {
     private JdbcTemplate jdbc;
 
     @BeforeEach
-    void clear() {
+    void start() {
         TestDatabase.clear(jdbc);
+        browser = new Browser(port);
     }
 
     @Test
     void nothingIsAvailableWithoutLoggingIn() throws Exception {
-        assertThat(send(request("/api/v1/monitors")).statusCode()).isEqualTo(401);
+        assertThat(browser.get("/api/v1/monitors").statusCode()).isEqualTo(401);
 
-        HttpResponse<String> page = send(request("/").header("Accept", "text/html"));
+        HttpResponse<String> page = browser.get("/");
         assertThat(page.statusCode()).isEqualTo(302);
-        assertThat(page.headers().firstValue("Location").orElseThrow()).endsWith("/login");
-        assertThat(send(request("/dashboard.js").header("Accept", "*/*")).body()).doesNotContain("getJson");
+        assertThat(Browser.location(page)).isEqualTo("/login");
+        assertThat(browser.send(browser.request("/dashboard.js").header("Accept", "*/*")).body()).doesNotContain("getJson");
     }
 
     @Test
     void aWrongPasswordIsRefused() throws Exception {
-        assertThat(logIn("wrong-password").headers().firstValue("Location").orElseThrow()).endsWith("/login?error");
-        assertThat(send(request("/api/v1/monitors")).statusCode()).isEqualTo(401);
+        assertThat(browser.logIn("admin", "wrong-password")).isEqualTo("/login?error");
+        assertThat(browser.get("/login?error").body()).contains("not right");
+        assertThat(browser.get("/api/v1/monitors").statusCode()).isEqualTo(401);
     }
 
     @Test
     void theDashboardWorksAfterLoggingInAndStopsAfterLoggingOut() throws Exception {
-        assertThat(logIn(PASSWORD).headers().firstValue("Location").orElseThrow()).endsWith("/");
-        assertThat(send(request("/").header("Accept", "text/html")).body()).contains("Watch an API");
-        assertThat(send(request("/api/v1/monitors")).statusCode()).isEqualTo(200);
+        assertThat(browser.logIn("admin", PASSWORD)).isEqualTo("/");
+        assertThat(browser.get("/").body()).contains("Watch an API");
+        assertThat(browser.get("/api/v1/monitors").statusCode()).isEqualTo(200);
 
-        assertThat(send(post("/api/v1/monitors").header("X-XSRF-TOKEN", csrfCookie())).statusCode()).isEqualTo(201);
+        assertThat(browser.api("POST", "/api/v1/monitors", NEW_MONITOR).statusCode()).isEqualTo(201);
 
-        send(post("/logout").header("X-XSRF-TOKEN", csrfCookie()));
-        assertThat(send(request("/api/v1/monitors")).statusCode()).isEqualTo(401);
+        browser.api("POST", "/logout", "");
+        assertThat(browser.get("/api/v1/monitors").statusCode()).isEqualTo(401);
     }
 
     @Test
     void anotherWebsiteCannotMakeChangesThroughTheBrowser() throws Exception {
-        logIn(PASSWORD);
+        browser.logIn("admin", PASSWORD);
 
-        assertThat(send(post("/api/v1/monitors")).statusCode()).isEqualTo(403);
+        assertThat(browser.send(browser.request("/api/v1/monitors").header("Content-Type", "application/json")
+                .POST(BodyPublishers.ofString(NEW_MONITOR))).statusCode()).isEqualTo(403);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM monitors", Integer.class)).isZero();
     }
 
-    private HttpResponse<String> logIn(String password) throws IOException, InterruptedException {
-        Matcher csrf = CSRF_FIELD.matcher(send(request("/login")).body());
-        assertThat(csrf.find()).isTrue();
-        String form = "username=admin&password=" + password + "&_csrf="
-                + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8);
-        return send(request("/login").header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(BodyPublishers.ofString(form)));
+    @Test
+    void theOperatorsDatabaseNameIsNotALogin() throws Exception {
+        assertThat(browser.logIn("operator", PASSWORD)).isEqualTo("/login?error");
+        assertThat(browser.logIn("operator", "")).isEqualTo("/login?error");
     }
 
-    private String csrfCookie() {
-        return cookies.getCookieStore().getCookies().stream()
-                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
-                .map(HttpCookie::getValue)
-                .findFirst().orElseThrow();
-    }
+    @Test
+    void nobodyCanSignUpUnlessItIsTurnedOn() throws Exception {
+        assertThat(browser.get("/login").body()).doesNotContain("/signup");
+        assertThat(Browser.location(browser.get("/signup"))).isEqualTo("/login");
 
-    private HttpRequest.Builder post(String path) {
-        return request(path).header("Content-Type", "application/json").POST(BodyPublishers.ofString(NEW_MONITOR));
-    }
-
-    private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
-    }
-
-    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
-        return browser.send(request.build(), BodyHandlers.ofString());
+        browser.get("/login"); // sets the CSRF cookie, so only the setting is left to refuse the request
+        browser.send(browser.request("/signup").header("Content-Type", "application/x-www-form-urlencoded")
+                .header("X-XSRF-TOKEN", browser.csrfCookie())
+                .POST(BodyPublishers.ofString("email=a%40example.com&password=long-enough-password")));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM accounts", Integer.class)).isEqualTo(1);
     }
 }

@@ -64,10 +64,7 @@ public class IncidentService {
 
     /** Newest first. */
     @Transactional(readOnly = true)
-    public List<IncidentResponse> list(boolean openOnly, int count) {
-        List<Incident> incidents = openOnly
-                ? repository.findByOpenMonitorIdIsNotNullOrderByIdDesc(Limit.of(count))
-                : repository.findAllByOrderByIdDesc(Limit.of(count));
-        return incidents.stream().map(IncidentResponse::from).toList();
+    public List<IncidentResponse> list(Long ownerId, boolean openOnly, int count) {
+        return repository.findByOwner(ownerId, openOnly, Limit.of(count)).stream().map(IncidentResponse::from).toList();
     }
 }

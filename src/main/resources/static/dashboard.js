@@ -20,8 +20,9 @@ async function getJson(path) {
 async function refresh() {
   const current = ++latestRefresh;
   try {
-    const [monitors, openIncidents, incidents] = await Promise.all([
-      getJson('/monitors'), getJson('/incidents?openOnly=true&limit=500'), getJson('/incidents?limit=20')]);
+    const [monitors, openIncidents, incidents, plan] = await Promise.all([
+      getJson('/monitors'), getJson('/incidents?openOnly=true&limit=500'), getJson('/incidents?limit=20'),
+      getJson('/plan')]);
     const checks = await Promise.all(
       monitors.map(monitor => getJson(`/monitors/${monitor.id}/checks?limit=${CHECKS_SHOWN}`)));
     if (current !== latestRefresh) return; // a newer refresh has started
@@ -29,6 +30,7 @@ async function refresh() {
     renderMonitors(monitors, checks, down);
     renderIncidents(incidents, new Map(monitors.map(monitor => [monitor.id, monitor.name])));
     renderSummary(monitors.length, down.size);
+    renderPlan(plan);
     $('#connection').hidden = true;
   } catch (error) {
     console.error(error);
@@ -42,6 +44,25 @@ function renderSummary(total, down) {
     : `${down} of ${total} ${total === 1 ? 'API' : 'APIs'} down`;
   if ($('#summary').textContent !== text) $('#summary').textContent = text;
   document.title = down ? `(${down} down) PulseWatch` : 'PulseWatch';
+}
+
+function renderPlan({ name, monitors, monitorLimit, proEndsAt }) {
+  $('#plan').hidden = monitorLimit === null;
+  $('#plan').textContent = planText(name, monitors, monitorLimit);
+  $('#payment-problem').hidden = !proEndsAt;
+  if (proEndsAt) {
+    const end = new Date(proEndsAt).toLocaleDateString(undefined, { dateStyle: 'long' });
+    $('#payment-problem').textContent = `Payments for Pro have stopped, so it ends on ${end} unless you pay before then. `
+      + 'After that, only as many APIs as Free includes are checked. Nothing is deleted.';
+  }
+  showOffer(name, proEndsAt);
+}
+
+function planText(name, monitors, limit) {
+  if (monitors > limit) {
+    return `${name} plan: ${limit} of your ${monitors} APIs can be checked at a time. The others are paused, and nothing was deleted.`;
+  }
+  return `${name} plan: ${monitors} of ${limit} APIs used.` + (monitors === limit ? ' Delete one to add another.' : '');
 }
 
 function stateOf(monitor, checks, isDown) {

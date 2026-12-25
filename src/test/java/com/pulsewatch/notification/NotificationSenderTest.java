@@ -53,10 +53,10 @@ class NotificationSenderTest {
         TestDatabase.clear(jdbc);
         // The name contains a line break, as an attempt to add a Bcc header would.
         jdbc.update("""
-                INSERT INTO monitors (name, url, http_method, expected_status, interval_seconds, timeout_ms,
+                INSERT INTO monitors (owner_id, name, url, http_method, expected_status, interval_seconds, timeout_ms,
                                       enabled, created_at, updated_at)
-                VALUES (?, 'https://example.com', 'GET', 200, 60, 5000, TRUE, '2026-01-01', '2026-01-01')""",
-                "Orders\r\nBcc: someone@example.com");
+                VALUES (?, ?, 'https://example.com', 'GET', 200, 60, 5000, TRUE, '2026-01-01', '2026-01-01')""",
+                TestDatabase.operatorId(jdbc), "Orders\r\nBcc: someone@example.com");
         Long monitorId = jdbc.queryForObject("SELECT id FROM monitors", Long.class);
         jdbc.update("""
                 INSERT INTO incidents (monitor_id, open_monitor_id, started_at, detected_at, reason)

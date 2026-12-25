@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create an account · PulseWatch</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 9h3l2-6 3 10 2-4h4' fill='none' stroke='%231d7a55' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body class="account">
+<header><h1>PulseWatch</h1></header>
+<main>
+  <h2>Create an account</h2>
+  {{message}}
+  <form method="post" action="/signup">
+    <input type="hidden" name="_csrf" value="{{csrf}}">
+    <label>Email
+      <input name="email" type="email" maxlength="254" autocomplete="email" required autofocus>
+    </label>
+    <label>Password, at least 12 characters
+      <input name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+    </label>
+    <button type="submit">Create an account</button>
+  </form>
+  <p>Already have an account? <a href="/login">Log in</a></p>
+</main>
+</body>
+</html>

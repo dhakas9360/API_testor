@@ -72,6 +72,12 @@
 
   <section aria-labelledby="monitors-heading">
     <h2 id="monitors-heading">APIs</h2>
+    <p id="payment-problem" class="notice" role="status" hidden></p>
+    <div class="plan">
+      <p id="plan" class="hint" hidden></p>
+      <button type="button" id="upgrade" class="quiet" hidden>Upgrade to Pro</button>
+    </div>
+    <p id="payment-status" class="hint" role="status"></p>
     <p id="action-error" class="notice" role="alert" hidden></p>
     <p id="no-monitors" class="empty" hidden>Nothing is being watched yet. Add your first API above; it is checked straight away.</p>
     <ul id="monitors"></ul>
@@ -127,6 +133,7 @@
   </form>
 </dialog>
 <script src="curl.js"></script>
+<script src="upgrade.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

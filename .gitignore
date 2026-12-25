@@ -2,6 +2,8 @@ target/
 .idea/
 *.iml
 .env
+# Keys for trying payments on this computer; see the README
+/config/
 *.log
 # Contains a JDK path specific to one machine
 .claude/launch.json

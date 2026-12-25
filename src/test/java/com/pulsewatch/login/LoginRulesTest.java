@@ -13,9 +13,10 @@ class LoginRulesTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "0.0.0.0", "::", "192.168.1.5"})
     void aServerOthersCanReachDoesNotStartWithoutAPassword(String address) {
-        LoginProperties noPassword = new LoginProperties("admin", "");
+        LoginProperties noPassword = new LoginProperties("admin", "", false);
 
-        assertThatThrownBy(() -> new SecurityConfig().securityFilterChain(null, noPassword, new ServerAddress(address)))
+        assertThatThrownBy(() -> new SecurityConfig().securityFilterChain(
+                        null, noPassword, new ServerAddress(address), null))
                 .hasMessageContaining("LOGIN_PASSWORD must be set");
     }
 
@@ -27,9 +28,9 @@ class LoginRulesTest {
 
     @Test
     void refusesAShortPasswordWithoutRevealingIt() {
-        assertThatThrownBy(() -> new LoginProperties("admin", "hunter2"))
+        assertThatThrownBy(() -> new LoginProperties("admin", "hunter2", false))
                 .hasMessageContaining("at least 12 characters")
                 .hasMessageNotContaining("hunter2");
-        assertThat(new LoginProperties("admin", "a-long-password").toString()).doesNotContain("a-long-password");
+        assertThat(new LoginProperties("admin", "a-long-password", false).toString()).doesNotContain("a-long-password");
     }
 }

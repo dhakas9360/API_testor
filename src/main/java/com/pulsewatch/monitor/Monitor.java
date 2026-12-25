@@ -20,17 +20,22 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** An API endpoint that PulseWatch watches. */
+/** An API endpoint that PulseWatch watches. Only changed columns are written, so an edit can't undo a pause. */
 @Entity
+@DynamicUpdate
 @Table(name = "monitors")
 public class Monitor {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(nullable = false, updatable = false)
+    private Long ownerId;
 
     @Column(nullable = false, length = 100)
     private String name;
@@ -56,6 +61,9 @@ public class Monitor {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    @Column(nullable = false)
+    private boolean pausedByPlan;
+
     // Advanced only by MonitorRepository.claim, so saving an entity can never undo a claim.
     @Column(nullable = false, updatable = false)
     private Instant nextCheckAt;
@@ -77,8 +85,9 @@ public class Monitor {
         // for JPA
     }
 
-    public Monitor(String name, String url, CheckMethod method,
+    public Monitor(Long ownerId, String name, String url, CheckMethod method,
                    int expectedStatus, int intervalSeconds, int timeoutMs) {
+        this.ownerId = ownerId;
         this.name = name;
         this.url = url;
         this.method = method;
@@ -110,6 +119,7 @@ public class Monitor {
 
     void setEnabled(boolean enabled) {
         this.enabled = enabled;
+        this.pausedByPlan = false; // from now on it is the customer's own choice
     }
 
     void setEncryptedHeaders(Map<String, String> headers) {
@@ -125,6 +135,10 @@ public class Monitor {
 
     public Long getId() {
         return id;
+    }
+
+    Long getOwnerId() {
+        return ownerId;
     }
 
     public String getName() {
@@ -153,6 +167,10 @@ public class Monitor {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    boolean isPausedByPlan() {
+        return pausedByPlan;
     }
 
     Map<String, String> getEncryptedHeaders() {

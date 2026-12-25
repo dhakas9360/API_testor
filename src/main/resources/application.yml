@@ -27,7 +27,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 2 # so a slow mail server cannot delay the checks
+        size: 3 # so a slow mail server or payment service cannot delay the checks
   # Set SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD to send email.
   mail:
     properties:
@@ -40,6 +40,12 @@ pulsewatch:
   login:
     username: ${LOGIN_USERNAME:admin}
     password: ${LOGIN_PASSWORD:} # at least 12 characters; empty turns the login off
+    sign-up: ${SIGN_UP:false} # true lets visitors create their own accounts
+  payments: # all empty turns payments off
+    key-id: ${RAZORPAY_KEY_ID:}
+    key-secret: ${RAZORPAY_KEY_SECRET:}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    plan-id: ${RAZORPAY_PLAN_ID:} # decides the price of Pro
   encryption-key: ${ENCRYPTION_KEY:} # needed to save request headers; see the README
   engine:
     workers: 10

@@ -4,8 +4,10 @@ import com.pulsewatch.common.Text;
 import com.pulsewatch.incident.IncidentOpened;
 import com.pulsewatch.incident.IncidentResolved;
 import com.pulsewatch.incident.IncidentResponse;
+import com.pulsewatch.login.Accounts;
 import com.pulsewatch.monitor.MonitorResponse;
 import com.pulsewatch.monitor.MonitorService;
+import com.pulsewatch.monitor.MonitorService.OwnedMonitor;
 import java.time.Duration;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -17,11 +19,14 @@ class IncidentNotifier {
 
     private final NotificationRepository repository;
     private final MonitorService monitors;
+    private final Accounts accounts;
     private final NotificationProperties properties;
 
-    IncidentNotifier(NotificationRepository repository, MonitorService monitors, NotificationProperties properties) {
+    IncidentNotifier(NotificationRepository repository, MonitorService monitors, Accounts accounts,
+                     NotificationProperties properties) {
         this.repository = repository;
         this.monitors = monitors;
+        this.accounts = accounts;
         this.properties = properties;
     }
 
@@ -29,8 +34,9 @@ class IncidentNotifier {
     @Transactional
     void onOpened(IncidentOpened event) {
         IncidentResponse incident = event.incident();
-        MonitorResponse monitor = monitors.get(incident.monitorId());
-        queue(incident, "[PulseWatch] DOWN: " + monitor.name(), """
+        OwnedMonitor owned = monitors.getForAlert(incident.monitorId());
+        MonitorResponse monitor = owned.monitor();
+        queue(incident, owned.ownerId(), "[PulseWatch] DOWN: " + monitor.name(), """
                 %s is failing.
 
                 URL: %s %s
@@ -44,8 +50,9 @@ class IncidentNotifier {
     @Transactional
     void onResolved(IncidentResolved event) {
         IncidentResponse incident = event.incident();
-        MonitorResponse monitor = monitors.get(incident.monitorId());
-        queue(incident, "[PulseWatch] RECOVERED: " + monitor.name(), """
+        OwnedMonitor owned = monitors.getForAlert(incident.monitorId());
+        MonitorResponse monitor = owned.monitor();
+        queue(incident, owned.ownerId(), "[PulseWatch] RECOVERED: " + monitor.name(), """
                 %s is working again.
 
                 URL: %s %s
@@ -57,7 +64,10 @@ class IncidentNotifier {
                 format(Duration.between(incident.startedAt(), incident.resolvedAt()))));
     }
 
-    private void queue(IncidentResponse incident, String subject, String body) {
+    private void queue(IncidentResponse incident, Long ownerId, String subject, String body) {
+        if (ownerId != accounts.operatorId()) {
+            return; // the recipients are the operator's; customers get no email until their addresses are verified
+        }
         // A line break in a monitor's name must not be able to add email headers.
         String safeSubject = Text.truncate(subject.replaceAll("\\p{Cntrl}+", " "), 200);
         for (String recipient : properties.recipients()) {

@@ -38,6 +38,10 @@ Paste a cURL command there, for example from Postman, to fill in the URL, method
 | `PORT`                                            | 8080                                     |                                                  |
 | `LOGIN_USERNAME`                                  | `admin`                                  |                                                  |
 | `LOGIN_PASSWORD`                                  | (empty)                                  | At least 12 characters; empty turns the login off |
+| `SIGN_UP`                                         | `false`                                  | `true` lets visitors create their own accounts   |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`         | (empty)                                  | Razorpay test keys; empty turns payments off     |
+| `RAZORPAY_WEBHOOK_SECRET`                         | (empty)                                  | A long random text that you also enter at Razorpay |
+| `RAZORPAY_PLAN_ID`                                | (empty)                                  | Plan at Razorpay that decides the price of Pro   |
 | `DB_URL`                                          | `jdbc:mysql://localhost:3306/pulsewatch` |                                                  |
 | `DB_USERNAME`                                     | `pulsewatch`                             |                                                  |
 | `DB_PASSWORD`                                     | (empty)                                  |                                                  |
@@ -57,6 +61,41 @@ cannot be read and must be entered again.
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
 
+## Accounts
+
+The operator logs in with `LOGIN_USERNAME` and `LOGIN_PASSWORD`. With `SIGN_UP=true`, visitors can also create an account
+at `/signup` with their email address and a password. Everyone, the operator included, only sees their own monitors, checks
+and incidents; someone else's monitor is answered with 404. Monitors saved before accounts existed belong to the operator.
+
+New accounts are on the Free plan with 3 monitors; Pro has 25, and the operator has no limit. Paused monitors count too.
+Registering one more is answered with 403. When Pro ends, the newest monitors above the limit are paused, never deleted. The
+customer can choose which 3 run, and Pro resumes the ones that were paused this way.
+
+Not there yet: verifying the email address, resetting a password, limiting login and sign-up attempts, and alert emails for
+customers (`ALERT_EMAILS` only gets the operator's incidents). Leave `SIGN_UP` off on a public server until these exist.
+
+### Payments
+
+Create a monthly or yearly plan in the Razorpay dashboard and set the four `RAZORPAY_` settings. Free accounts then get an
+"Upgrade to Pro" button with the plan's price. It creates a subscription at Razorpay and opens Razorpay's payment window, so
+card and UPI details never reach PulseWatch. An unpaid subscription is used again, and nobody can start a second one while
+the first is running.
+
+In the dashboard, also add a webhook for `https://<your address>/webhooks/payments` with the same secret and the events
+`subscription.activated`, `.pending`, `.halted`, `.cancelled`, `.completed` and `.paused`. After a webhook with a valid
+signature, PulseWatch reads the subscription's state from Razorpay and changes the plan to match, so repeated and late
+webhooks do no harm. It also asks right after a customer pays, which works on a local server that Razorpay can't reach, and
+once an hour for every Pro account, in case a webhook was missed.
+
+When a subscription is no longer `active`, Pro goes on for 5 days. Razorpay tries a failed charge again on the first 3 of
+them, and the dashboard shows a button to pay with the same or another card. After that the account is on Free.
+
+Customers can't cancel by themselves yet, so only test keys are accepted.
+
+To try payments on your own computer, put the values in `config/application-razorpay.properties`, which Git ignores, as
+`pulsewatch.payments.key-id`, `.key-secret`, `.webhook-secret` and `.plan-id`, together with `pulsewatch.login.password` and
+`pulsewatch.login.sign-up=true`. Then run `LocalPulseWatchApplication` with `SPRING_PROFILES_ACTIVE=razorpay`.
+
 ## API
 
 | Request                                   | Purpose                                            |
@@ -69,6 +108,11 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 | `DELETE /api/v1/monitors/{id}`            | Delete a monitor and its history                   |
 | `GET /api/v1/monitors/{id}/checks`        | Latest checks, newest first (`limit`, 50 by default) |
 | `GET /api/v1/incidents`                   | Latest incidents, newest first (`openOnly`, `limit`) |
+| `GET /api/v1/plan`                        | Your plan and how much of it is used               |
+| `GET /api/v1/upgrade`                     | Price of Pro, or 204 when there is nothing to buy  |
+| `POST /api/v1/upgrade`                    | Start the payment for Pro                          |
+| `POST /api/v1/upgrade/confirm`            | Ask Razorpay whether the payment arrived           |
+| `POST /webhooks/payments`                 | For Razorpay only; needs a valid signature         |
 
 Fields for registering:
 
