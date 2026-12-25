@@ -34,7 +34,10 @@ Paste a cURL command there, for example from Postman, to fill in the URL, method
 
 | Environment variable                              | Default                                  | Purpose                                          |
 | ------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
-| `SERVER_ADDRESS`                                  | `127.0.0.1`                              | Only this computer can connect; see the end      |
+| `SERVER_ADDRESS`                                  | `127.0.0.1`                              | Only this computer can connect; see Hosting      |
+| `PORT`                                            | 8080                                     |                                                  |
+| `LOGIN_USERNAME`                                  | `admin`                                  |                                                  |
+| `LOGIN_PASSWORD`                                  | (empty)                                  | At least 12 characters; empty turns the login off |
 | `DB_URL`                                          | `jdbc:mysql://localhost:3306/pulsewatch` |                                                  |
 | `DB_USERNAME`                                     | `pulsewatch`                             |                                                  |
 | `DB_PASSWORD`                                     | (empty)                                  |                                                  |
@@ -87,7 +90,19 @@ Values must be entered again when the URL moves to another server.
 
 `mvnw test`, or run `postman/PulseWatch.postman_collection.json` against a running app.
 
-## Before hosting it
+## Hosting
 
-There is no login yet, so PulseWatch only accepts connections from the computer it runs on. Before changing
-`SERVER_ADDRESS`, add authentication and HTTPS, and stop monitors from pointing at internal addresses. Check history also grows without limit.
+The `Dockerfile` builds an image that accepts connections from other computers. In that case PulseWatch:
+
+- does not start without `LOGIN_PASSWORD`
+- does not check private addresses, so a monitor cannot be used to reach the network behind the server
+
+Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `LOGIN_PASSWORD` and `ENCRYPTION_KEY` in the hosting platform, never in this
+repository. For a database reached over the internet, end `DB_URL` with `?sslMode=VERIFY_IDENTITY`. Use a long, random
+password and serve PulseWatch over HTTPS, because login attempts are not limited.
+
+`render.yaml` sets PulseWatch up on Render's free plan with a MySQL-compatible database such as TiDB Cloud Starter. That plan
+blocks the SMTP ports 25, 465 and 587, so email alerts need a mail provider that accepts port 2525.
+
+The host must keep the application running: nothing is checked while it is asleep. `/login` answers without a login, so it
+works as the health check path. Check history grows without limit.

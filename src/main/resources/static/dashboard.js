@@ -12,6 +12,7 @@ let editingId = null; // set while the form edits an API instead of adding one
 
 async function getJson(path) {
   const response = await fetch(API + path);
+  goToLoginIfNeeded(response);
   if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return response.json();
 }
@@ -199,12 +200,24 @@ function confirmDelete(name) {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'delete'), { once: true }));
 }
 
-function send(method, path, body) {
-  return fetch(API + path, {
+async function send(method, path, body) {
+  const response = await fetch(API + path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...csrfHeader() },
     body: body && JSON.stringify(body),
   });
+  goToLoginIfNeeded(response);
+  return response;
+}
+
+/** The server only sets this cookie when it has a login. */
+function csrfHeader() {
+  const token = document.cookie.split('; ').find(cookie => cookie.startsWith('XSRF-TOKEN='))?.split('=')[1];
+  return token ? { 'X-XSRF-TOKEN': token } : {};
+}
+
+function goToLoginIfNeeded(response) {
+  if (response.status === 401) location.assign('/login');
 }
 
 const problemFrom = response => response.json().catch(() => ({}));
@@ -368,6 +381,12 @@ form.addEventListener('submit', async event => {
   } finally {
     button.disabled = false;
   }
+});
+
+$('#logout').hidden = !csrfHeader()['X-XSRF-TOKEN'];
+$('#logout').addEventListener('click', async () => {
+  await fetch('/logout', { method: 'POST', headers: csrfHeader() });
+  location.assign('/login?logout');
 });
 
 (async function loop() {

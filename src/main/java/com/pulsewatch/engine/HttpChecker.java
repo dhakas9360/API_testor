@@ -1,9 +1,12 @@
 package com.pulsewatch.engine;
 
 import com.pulsewatch.common.SecretCipher;
+import com.pulsewatch.common.ServerAddress;
 import com.pulsewatch.monitor.MonitorTarget;
 import java.net.ConnectException;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -25,6 +28,7 @@ import org.springframework.stereotype.Component;
 class HttpChecker {
 
     private static final int BODY_LIMIT = 8 * 1024;
+    private static final String UNKNOWN_HOST = "Host name could not be resolved";
 
     // Redirects are not followed, so a monitor can expect a 301 or 302, and headers go to no other server.
     private final HttpClient client = HttpClient.newBuilder()
@@ -32,9 +36,11 @@ class HttpChecker {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
     private final SecretCipher cipher;
+    private final ServerAddress serverAddress;
 
-    HttpChecker(SecretCipher cipher) {
+    HttpChecker(SecretCipher cipher, ServerAddress serverAddress) {
         this.cipher = cipher;
+        this.serverAddress = serverAddress;
     }
 
     CheckOutcome check(MonitorTarget target) throws InterruptedException {
@@ -44,6 +50,10 @@ class HttpChecker {
             target.encryptedHeaders().forEach((name, value) -> headers.put(name, cipher.decrypt(value)));
         } catch (IllegalStateException e) {
             return new CheckOutcome(checkedAt, null, 0, "The saved headers can't be read, so enter them again");
+        }
+        String refused = refusal(URI.create(target.url()).getHost());
+        if (refused != null) {
+            return new CheckOutcome(checkedAt, null, 0, refused);
         }
 
         long start = System.nanoTime();
@@ -62,6 +72,26 @@ class HttpChecker {
         }
         long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         return new CheckOutcome(checkedAt, status, latencyMs, error);
+    }
+
+    /**
+     * On a hosted server, a monitor must not be a way into the network behind it. The HTTP client looks the name up
+     * again, but normally gets the same answer from the JVM's cache.
+     */
+    private String refusal(String host) {
+        if (serverAddress.isLocalOnly()) {
+            return null;
+        }
+        try {
+            for (InetAddress address : InetAddress.getAllByName(host)) {
+                if (!PublicAddress.isPublic(address)) {
+                    return "The URL points to a private address, which a hosted PulseWatch does not check";
+                }
+            }
+            return null;
+        } catch (UnknownHostException e) {
+            return UNKNOWN_HOST;
+        }
     }
 
     /** The timeout covers the whole exchange, including a body that arrives slowly. */
@@ -97,7 +127,7 @@ class HttpChecker {
     private static String describe(Throwable cause) {
         for (Throwable t = cause; t != null; t = t.getCause()) {
             if (t instanceof UnresolvedAddressException) {
-                return "Host name could not be resolved";
+                return UNKNOWN_HOST;
             }
         }
         if (cause instanceof ConnectException) {

@@ -3,6 +3,7 @@ package com.pulsewatch.engine;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pulsewatch.common.SecretCipher;
+import com.pulsewatch.common.ServerAddress;
 import com.pulsewatch.monitor.CheckMethod;
 import com.pulsewatch.monitor.MonitorTarget;
 import com.sun.net.httpserver.HttpServer;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class HttpCheckerTest {
 
     private final SecretCipher cipher = new SecretCipher(Base64.getEncoder().encodeToString(new byte[32]));
-    private final HttpChecker checker = new HttpChecker(cipher);
+    private final HttpChecker checker = new HttpChecker(cipher, new ServerAddress("127.0.0.1"));
     private final CountDownLatch testFinished = new CountDownLatch(1);
     private final ExecutorService serverThreads = Executors.newCachedThreadPool();
     private HttpServer server;
@@ -175,5 +176,16 @@ class HttpCheckerTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    @Test
+    void aHostedServerDoesNotCheckPrivateAddresses() throws Exception {
+        HttpChecker hosted = new HttpChecker(cipher, new ServerAddress("0.0.0.0"));
+        String url = "http://localhost:" + server.getAddress().getPort() + "/ok";
+
+        CheckOutcome outcome = hosted.check(new MonitorTarget(1L, url, CheckMethod.GET, 200, 1000, Map.of()));
+
+        assertThat(outcome.statusCode()).isNull();
+        assertThat(outcome.error()).contains("private address");
     }
 }

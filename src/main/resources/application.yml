@@ -1,6 +1,12 @@
 server:
-  # There is no login, so only this computer may connect. Add one before setting SERVER_ADDRESS to anything else.
+  # Only this computer may connect. Any other SERVER_ADDRESS requires LOGIN_PASSWORD and stops checks of private addresses.
   address: 127.0.0.1
+  port: ${PORT:8080} # hosting platforms choose the port
+  forward-headers-strategy: native # so cookies are marked secure behind a proxy that handles HTTPS
+  servlet:
+    session:
+      cookie:
+        same-site: lax
 
 spring:
   application:
@@ -9,6 +15,8 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/pulsewatch}
     username: ${DB_USERNAME:pulsewatch}
     password: ${DB_PASSWORD:}
+    hikari:
+      max-lifetime: 300000 # hosted databases drop connections that are older or idle for longer
   jpa:
     open-in-view: false
     hibernate:
@@ -29,6 +37,9 @@ spring:
       mail.smtp.writetimeout: 10000
 
 pulsewatch:
+  login:
+    username: ${LOGIN_USERNAME:admin}
+    password: ${LOGIN_PASSWORD:} # at least 12 characters; empty turns the login off
   encryption-key: ${ENCRYPTION_KEY:} # needed to save request headers; see the README
   engine:
     workers: 10

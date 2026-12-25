@@ -1,0 +1,22 @@
+# Render Blueprint for the free plan. It sleeps after 15 minutes without visitors, and nothing is checked meanwhile.
+services:
+  - type: web
+    name: pulsewatch
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /login
+    autoDeployTrigger: checksPass
+    envVars:
+      # Render asks for these three when the Blueprint is created.
+      - key: DB_URL # jdbc:mysql://<host>:4000/pulsewatch?sslMode=VERIFY_IDENTITY&createDatabaseIfNotExist=true
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Render creates these two. Read LOGIN_PASSWORD on the service's Environment page.
+      - key: LOGIN_PASSWORD
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true

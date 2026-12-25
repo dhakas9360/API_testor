@@ -38,6 +38,7 @@ header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
 h2 { margin: 36px 0 12px; font-size: 17px; }
 #summary { margin: 0; color: var(--muted); }
+#logout { margin-left: auto; }
 .notice { margin: 16px 0 0; padding: 10px 14px; border: 1px solid var(--down); border-radius: 6px; color: var(--down); }
 .empty { margin: 0; color: var(--muted); }
 
