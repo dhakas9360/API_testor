@@ -1,0 +1,10 @@
+<!-- Used by the Dockerfile. Maven Central answered Render's builds with "429 Too Many Requests". -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>google-maven-central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+    </mirror>
+  </mirrors>
+</settings>
