@@ -1,10 +1,8 @@
 package com.pulsewatch.login;
 
-import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,9 +11,11 @@ interface AccountRepository extends JpaRepository<Account, Long> {
 
     Optional<Account> findByEmail(String email);
 
-    /** Makes other transactions that lock the same account wait until this one ends. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.id = :id")
+    /**
+     * Makes other transactions that lock the same account wait until this one ends. Written in SQL, because Hibernate's own
+     * lock ends with "for update of a1_0", which TiDB Cloud refuses: it looks for a table with that name.
+     */
+    @Query(value = "select * from accounts where id = :id for update", nativeQuery = true)
     Optional<Account> findAndLock(Long id);
 
     /** Returns 1 when the account still had {@code previous}, where an empty text means none, and otherwise 0. */
@@ -28,8 +28,8 @@ interface AccountRepository extends JpaRepository<Account, Long> {
 
     boolean existsBySubscriptionId(String subscriptionId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.subscriptionId = :subscriptionId")
+    /** Locks like {@link #findAndLock}. */
+    @Query(value = "select * from accounts where subscription_id = :subscriptionId for update", nativeQuery = true)
     Optional<Account> findAndLockBySubscription(String subscriptionId);
 
     @Query("""

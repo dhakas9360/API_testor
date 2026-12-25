@@ -30,7 +30,7 @@ jobs:
             options: -e MYSQL_ROOT_PASSWORD=ci-only
             port: 3306
             password: ci-only
-          - database: pingcap/tidb:v8.5.8
+          - database: pingcap/tidb:v8.5.3 # the version of TiDB Cloud Starter
             options: ""
             port: 4000
             password: ""
@@ -103,5 +103,10 @@ jobs:
           test "$(cat status-* | grep -c 201)" = 3
           test "$(cat status-* | grep -c 403)" = 5
           curl -sf -b jar2 $site/api/v1/plan | tee /dev/stderr | jq -e '.name == "Free" and .monitors == 3'
+      - name: Check that no query uses a lock that TiDB Cloud refuses
+        run: |
+          docker logs pulsewatch > sql.log 2>&1
+          grep -m 1 "for update" sql.log
+          ! grep -m 1 "for update of" sql.log
       - if: always()
         run: docker logs pulsewatch
