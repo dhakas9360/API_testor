@@ -57,7 +57,7 @@ jobs:
           docker run -d --name pulsewatch --network host --memory 512m \
             -e DB_URL='jdbc:mysql://127.0.0.1:${{ matrix.port }}/pulsewatch?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&sslMode=DISABLED' \
             -e DB_USERNAME=root -e DB_PASSWORD='${{ matrix.password }}' -e LOGIN_PASSWORD=ci-only-password \
-            -e SIGN_UP=true \
+            -e SIGN_UP=true -e SPRING_JPA_SHOW_SQL=true \
             -e ENCRYPTION_KEY="$(openssl rand -base64 32)" pulsewatch
           curl -sf --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8080/login
       - name: Log in, register an API, wait for its first check and delete it
